@@ -113,6 +113,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
+          cat > "$RUNNER_TEMP/build.sh" <<'SCRIPT'
+          set -eo pipefail
           key=$(printf '%s\n' "$APP_ENVIRONMENTS" | tr -d '\r' | sed -n 's/^VITE_SUPABASE_PUBLISHABLE_KEY=//p' | head -n 1)
           [ -n "$key" ] || { echo "The secret APP_ENVIRONMENTS has no VITE_SUPABASE_PUBLISHABLE_KEY line."; exit 1; }
           (cd reeve/daemon && REEVE_SUPABASE_KEY="$key" cargo build --release --locked)
@@ -121,6 +123,47 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "release/${{ matrix.file }}"
           ls -l release
+          SCRIPT
+          if ! bash "$RUNNER_TEMP/build.sh" >"$RUNNER_TEMP/build.log" 2>&1; then
+          cat > "$RUNNER_TEMP/log.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID/DCCAmSgAwIBAgIUcgyBCr/LyRc2HKQugU5Nt97VYo0wDQYJKoZIhvcNAQEL
+          BQAwHjEcMBoGA1UEAwwTbWluZXNoaXJlLWJ1aWxkLWxvZzAeFw0yNjExMjgxNjQ5
+          NTZaFw0zNjExMjUxNjQ5NTZaMB4xHDAaBgNVBAMME21pbmVzaGlyZS1idWlsZC1s
+          b2cwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCobRGF5o4YrWh86/M9
+          ytXeCqyNJbxijOu6JAOihb8MgZ3IS9Ko9amnVsuOzCyshyUaP+Y0KbiwTh3QRHP4
+          XqY7HvFIa1vQfA82svLQPEwDqI07i6TVDQ3T8DTcXlLcqYYTuUaE1Ce2eP99+ysL
+          Qzu86uWEVtGB1vII+t5IWDcbDMk0XnSF7ktFtz17GmfW9JNaSRWuHVYz7Iw+/g9o
+          gpx327WGafrfSVmQNovjOfXJKYBCbMo9EvsBQecb+2qxgpnqLEdRYkdZ/CYqQTcP
+          h9dOh7KYjo7H05Zb65XeVqsA1mUK5mln3zMmuUB2uzrB8/6o8xUS31leXU+HNb7+
+          5kBgr7vOkd9Vy1J1npvpIaGv25PM8tU2tXS/avZ4VdT0DDlxwgOygUhpam9Bvfrz
+          tSGrdu+MqyAIQe1O3inQ5oy4wTh5wRhIKSwoWpF9mZr4eL3JsOkxbnEb9LkVF8Hu
+          cyPn9I6YEWc2KlLEWs15NfnM7EhZbHpLfmZ2zPQPkSG8ix8CAwEAAaMyMDAwHQYD
+          VR0OBBYEFHmhq1i2yfsnQP5hjTM9c3SF+RWoMA8GA1UdEwEB/wQFMAMBAf8wDQYJ
+          KoZIhvcNAQELBQADggGBAJmf+eE8f29vA5l2lKJsEBGcgtTFGBlOoIoTjmjVqYAS
+          Mk7IxLPx4ETBVWXifR1TOSw1kGyspL2zhFeMp+c9YWuCNedTs0Q2lndbZJRTIAfh
+          /YIm1F7thNGBmt27q+CDIN8nxSmBFKQuhlNdlGCzrqxQW8EoC6/7Gc01545R0P+G
+          Tp7+wGdTCvGy7PW7lW0nRDjwj0tzqrioRo2dd6VwHLgaGM3GbvkP3HeY5Q/7IWbC
+          SPeW4MW0llXeF006vJWQHcy13xV+G20BwSgbQ+CoUVejuc72DQBjpkz5CXwAo/10
+          kyLuUyJ+abD+hGOeH2dfqw5isPDmq5T0+p0aRED71Rhv3rw+Q/ma8/7vw+tmRHEd
+          wF0vHy9mW1L066HXW50cVhTqZDncWTFUzNQho2rpj3N1y3JdzkMuFgr+AWhgrpr/
+          43ocA87m4CnYWN8S/3ICa8In6nW91N6SAvTIUhhH5Prd1QaNrkgkCKI5/HtCtZxK
+          e3P5vYTiPSsaCKZPxJvwoA==
+          -----END CERTIFICATE-----
+          CERT
+            openssl smime -encrypt -binary -aes-256-cbc -outform DER -in "$RUNNER_TEMP/build.log" -out "$RUNNER_TEMP/build.log.enc" "$RUNNER_TEMP/log.pem"
+            echo "The build failed. Compiler output is kept off this public log; an encrypted copy is attached to this run."
+            exit 1
+          fi
+
+      - name: Keep the encrypted build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/build.log.enc
+          if-no-files-found: ignore
+          retention-days: 3
 
       - uses: actions/upload-artifact@v4
         with:
