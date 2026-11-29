@@ -224,6 +224,16 @@ jobs:
             release/Mineshire-reeve-linux-x86_64 release/Mineshire-reeve-linux-arm64 release/reeve-latest.json \
             --repo "$GITHUB_REPOSITORY" --clobber
 
+      - name: Rebuild the site
+        env:
+          SITE_DEPLOY_HOOK: ${{ secrets.SITE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$SITE_DEPLOY_HOOK" ]; then
+            echo "SITE_DEPLOY_HOOK is not set: the site shows the new notes at its next deploy."
+          else
+            curl -fsS -X POST "$SITE_DEPLOY_HOOK" >/dev/null && echo "Asked Vercel to rebuild the site." || echo "::warning::Could not reach the Vercel deploy hook."
+          fi
+
       - name: Tell Slack about the release
         continue-on-error: true
         env:
