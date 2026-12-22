@@ -14,8 +14,8 @@ body:
     attributes:
       label: Where is the bug?
       options:
-        - Mineshire (the desktop app)
-        - Reeve (servers on another Linux machine)
+        - Mineshire
+        - Reeve
     validations:
       required: true
   - type: input
