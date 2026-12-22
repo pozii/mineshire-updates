@@ -6,6 +6,3 @@ contact_links:
   - name: Questions and ideas
     url: https://discord.mineshire.com
     about: Need help with your server, or want to suggest a feature? Ask on Discord.
-  - name: Porter bugs
-    url: https://github.com/mineshire/porter/issues
-    about: Porter has its own repository, so report its bugs there.
