@@ -1,0 +1,63 @@
+name: Core source
+
+run-name: Core source ${{ inputs.ref }}
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag or branch of the source to copy the core from, for example v26.1224.1.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    name: Copy the core to mineshire/core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: pozii/mineshire-private
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.SOURCE_READ_TOKEN }}
+          persist-credentials: false
+          path: source
+
+      - name: Only copy a version that is released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' source/crates/core/Cargo.toml | head -n 1)
+          gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null || { echo "v$version is not released yet."; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - id: bot
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.CORE_BOT_ID }}
+          private-key: ${{ secrets.CORE_BOT_KEY }}
+          owner: mineshire
+          repositories: core
+
+      - name: Commit and push as the bot
+        env:
+          BOT_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          git init -q -b main core
+          git -C core config user.name "mineshbot[bot]"
+          git -C core config user.email "373127038+mineshbot[bot]@users.noreply.github.com"
+          git -C core remote add origin "https://x-access-token:${BOT_TOKEN}@github.com/mineshire/core.git"
+          if [ -n "$(git -C core ls-remote --heads origin main)" ]; then
+            git -C core fetch -q origin main
+            git -C core reset -q --hard FETCH_HEAD
+          fi
+          bash source/scripts/publish-core.sh "$VERSION" core
+          git -C core push -q origin main

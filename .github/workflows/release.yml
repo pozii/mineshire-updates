@@ -300,6 +300,14 @@ jobs:
             '{text: "*<\($url)|\($title)>*\n\n\($notes[0:3900])", unfurl_links: false, unfurl_media: false}' \
             | curl -sS --fail -H 'Content-Type: application/json' -d @- "$WEBHOOK"
 
+  core:
+    name: Core source
+    needs: [check, publish]
+    uses: ./.github/workflows/core-source.yml
+    with:
+      ref: ${{ needs.check.outputs.tag }}
+    secrets: inherit
+
   failed:
     name: Tell Slack that the release failed
     needs: [check, build, publish]
